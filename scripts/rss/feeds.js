@@ -21,6 +21,9 @@ export const RSS_FEEDS = [
     name: "카카오",
     url: "https://tech.kakao.com/feed/",
     type: "company",
+    // 2026-12-22 일부 GitHub 호스팅 러너에서만 카카오 계열 접속이 시간 초과되는 것을 확인.
+    // 재시도로도 풀리지 않아 이 환경의 시간 초과만 수집 불가로 보고한다.
+    githubActionsTimeoutBlocked: true,
   },
   {
     name: "카카오페이",
@@ -231,6 +234,8 @@ export const RSS_FEEDS = [
     url: "https://danbom425.tistory.com/rss",
     type: "personal",
     category: "FE",
+    // 카카오가 운영하는 티스토리. 위 카카오 피드와 같은 러너에서 함께 시간 초과된다.
+    githubActionsTimeoutBlocked: true,
   },
   {
     name: "김찬희",

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   RETRY_DELAYS_MS,
+  isTimeoutError,
   isTransientError,
   retryTransient,
 } from "../scripts/rss/retry.js";
@@ -24,6 +25,17 @@ test("일시 오류만 재시도 대상으로 분류한다", () => {
   assert.equal(isTransientError({ cause: { code: "ENOTFOUND" } }), false);
   assert.equal(isTransientError({ cause: { code: "ECONNREFUSED" } }), false);
   assert.equal(isTransientError(new Error("XML 파싱 실패")), false);
+});
+
+test("시간 초과를 응답 오류나 연결 끊김과 구분한다", () => {
+  assert.equal(isTimeoutError({ code: "ETIMEDOUT" }), true);
+  assert.equal(isTimeoutError({ code: "ECONNABORTED" }), true);
+  assert.equal(
+    isTimeoutError({ cause: { code: "UND_ERR_CONNECT_TIMEOUT" } }),
+    true,
+  );
+  assert.equal(isTimeoutError(httpError(504)), false);
+  assert.equal(isTimeoutError({ cause: { code: "ECONNRESET" } }), false);
 });
 
 test("재시도 중 성공하면 결과를 반환하고 더 요청하지 않는다", async () => {
