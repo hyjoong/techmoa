@@ -6,6 +6,10 @@ import { RSS_FEEDS } from "../scripts/rss/feeds.js";
 import { RETRY_DELAYS_MS } from "../scripts/rss/retry.js";
 
 const blockedUrl = "https://techblog.woowahan.com/feed/";
+const timeoutUrls = [
+  "https://tech.kakao.com/feed/",
+  "https://danbom425.tistory.com/rss",
+];
 
 function runValidation({
   failures = { [blockedUrl]: 403 },
@@ -33,6 +37,11 @@ function runValidation({
       requestedUrls.push(url);
       // 배열은 요청마다 하나씩 소비하며, 모두 쓰면 정상 응답한다.
       const status = Array.isArray(failures[url]) ? failures[url].shift() : failures[url];
+      if (status === 'timeout') {
+        const error = new Error('timeout of 15000ms exceeded');
+        error.code = 'ECONNABORTED';
+        throw error;
+      }
       if (status) {
         const error = new Error('Request failed with status code ' + status);
         error.response = { status };
@@ -185,4 +194,33 @@ test("일시 오류가 재시도 중 풀리면 정상 피드로 기록한다", (
     report.requestedUrls.filter((url) => url === otherUrl).length,
     3,
   );
+});
+
+test("GitHub Actions에서 카카오 계열 피드의 시간 초과는 수집 불가로 표시한다", () => {
+  const failures = Object.fromEntries(
+    timeoutUrls.map((url) => [url, "timeout"]),
+  );
+  const report = runValidation({ failures });
+  assert.equal(report.exitCode, 0);
+  const invalid = report.results.filter((result) => !result.valid);
+  assert.deepEqual(
+    invalid.map((result) => [result.url, result.blocked]),
+    timeoutUrls.map((url) => [url, true]),
+  );
+  assert.match(invalid[0].warning, /^시간 초과/);
+
+  const local = runValidation({ failures, githubActions: false });
+  assert.equal(local.exitCode, 1);
+  assert.ok(local.results.every((result) => !result.blocked));
+});
+
+test("다른 피드의 시간 초과는 GitHub Actions에서도 일반 실패이다", () => {
+  const otherUrl = RSS_FEEDS.find(
+    (feed) => ![blockedUrl, ...timeoutUrls].includes(feed.url),
+  ).url;
+  const report = runValidation({ failures: { [otherUrl]: "timeout" } });
+  assert.equal(report.exitCode, 1);
+  const failed = report.results.find((result) => result.url === otherUrl);
+  assert.equal(failed.valid, false);
+  assert.equal(failed.blocked, undefined);
 });

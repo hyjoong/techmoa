@@ -14,7 +14,7 @@ import axios from "axios";
 import xml2js from "xml2js";
 import { RSS_FEEDS } from "./rss/feeds.js";
 import { getFeedAccessWarning } from "./rss/access-policy.js";
-import { retryTransient } from "./rss/retry.js";
+import { isTimeoutError, retryTransient } from "./rss/retry.js";
 
 // 커맨드 라인 인수 파싱
 const args = process.argv.slice(2);
@@ -121,7 +121,7 @@ async function validateRssFeed(url) {
     const status = error.response?.status;
     const warning = getFeedAccessWarning(
       RSS_FEEDS.find((feed) => feed.url === url),
-      status,
+      { httpStatus: status, timedOut: isTimeoutError(error) },
     );
     return {
       url,

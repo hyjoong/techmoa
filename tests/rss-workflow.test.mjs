@@ -81,6 +81,27 @@ test("일부 또는 전체 수집 불가를 성공·실패와 구분하고 HTTP 
   }
 });
 
+test("시간 초과로 수집하지 못한 피드는 상태 코드 대신 시간 초과로 표시한다", () => {
+  const summary = renderCrawlSummary({
+    schemaVersion: 1,
+    status: "partial_success",
+    feedResults: [{ feed: "카카오", success: false, status: "blocked" }],
+    blockedFeeds: [
+      {
+        feed: "카카오",
+        timedOut: true,
+        url: "https://example.test/feed/",
+        message: "접속하지 못함",
+      },
+    ],
+  });
+  assert.match(
+    summary,
+    /카카오 \| 시간 초과 \| https:\/\/example\.test\/feed\/ \| 접속하지 못함/,
+  );
+  assert.doesNotMatch(summary, /HTTP/);
+});
+
 test("수집 불가 상세 문자열도 실행 요약의 HTML이나 표를 바꾸지 않는다", () => {
   const summary = renderCrawlSummary({
     schemaVersion: 1,

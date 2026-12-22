@@ -6,7 +6,7 @@ import ts from "typescript";
 import { isDuplicate, normalizeUrl } from "../scripts/rss/dedup.js";
 import { getFeedAccessWarning } from "../scripts/rss/access-policy.js";
 import { RSS_FEEDS } from "../scripts/rss/feeds.js";
-import { retryTransient } from "../scripts/rss/retry.js";
+import { isTimeoutError, retryTransient } from "../scripts/rss/retry.js";
 import {
   getExclusionReason,
   isNonTechClassification,
@@ -200,10 +200,10 @@ function createHarness({
         return url;
       },
     },
-    "../../scripts/rss/retry.js": { retryTransient },
+    "../../scripts/rss/retry.js": { isTimeoutError, retryTransient },
     "../../scripts/rss/access-policy.js": {
-      getFeedAccessWarning: (feed, status) =>
-        getFeedAccessWarning(feed, status, environment),
+      getFeedAccessWarning: (feed, failure) =>
+        getFeedAccessWarning(feed, failure, environment),
     },
     "../../scripts/rss/dedup.js": { normalizeUrl, isDuplicate },
     "../../scripts/rss/filter.js": {
@@ -535,6 +535,80 @@ for (const [feed, environment, status] of [
     assert.equal(report.status, "partial_failure");
     assert.equal(report.blockedFeeds.length, 0);
     assert.equal(report.errors[0].httpStatus, status);
+  });
+}
+
+const timeoutError = () =>
+  Object.assign(
+    new Error("HTTP 요청 또는 본문 읽기가 10000ms를 초과했습니다."),
+    { code: "ETIMEDOUT" },
+  );
+const timeoutFeeds = RSS_FEEDS.filter((feed) =>
+  ["카카오", "민은영"].includes(feed.name),
+);
+
+test("GitHub Actions에서 카카오 계열 피드의 시간 초과는 수집 불가로 남긴다", async () => {
+  const harness = createHarness({
+    environment: { GITHUB_ACTIONS: "true" },
+    transportError: (url) => (url === nextFeed.url ? null : timeoutError()),
+  });
+  const report = await harness.runRssCrawl({
+    feeds: [...timeoutFeeds, nextFeed],
+    supabase: harness.supabase,
+    dryRun: true,
+  });
+  assert.equal(report.status, "partial_success");
+  assert.equal(report.errors.length, 0);
+  assert.deepEqual(
+    Array.from(report.blockedFeeds, ({ feed, timedOut, url }) => [
+      feed,
+      timedOut,
+      url,
+    ]),
+    timeoutFeeds.map((feed) => [feed.name, true, feed.url]),
+  );
+  assert.match(report.blockedFeeds[0].message, /^시간 초과/);
+  // 수집 불가로 남기기 전에 재시도를 모두 사용한다.
+  assert.equal(
+    harness.calls.http.filter(({ url }) => url === timeoutFeeds[0].url).length,
+    3,
+  );
+});
+
+for (const [name, feed, environment, error] of [
+  ["로컬 시간 초과", timeoutFeeds[0], {}, timeoutError()],
+  [
+    "카카오 503",
+    timeoutFeeds[0],
+    { GITHUB_ACTIONS: "true" },
+    Object.assign(new Error("HTTP 503"), { status: 503 }),
+  ],
+  [
+    "다른 피드 시간 초과",
+    popularFeed,
+    { GITHUB_ACTIONS: "true" },
+    timeoutError(),
+  ],
+  [
+    "우아한형제들 시간 초과",
+    restrictedFeed,
+    { GITHUB_ACTIONS: "true" },
+    timeoutError(),
+  ],
+]) {
+  test(`시간 초과 예외 밖의 오류는 계속 실패로 보고한다 (${name})`, async () => {
+    const harness = createHarness({
+      environment,
+      transportError: (url) => (url === feed.url ? error : null),
+    });
+    const report = await harness.runRssCrawl({
+      feeds: [feed, nextFeed],
+      supabase: harness.supabase,
+      dryRun: true,
+    });
+    assert.equal(report.status, "partial_failure");
+    assert.equal(report.blockedFeeds.length, 0);
+    assert.equal(report.errors[0].feed, feed.name);
   });
 }
 

@@ -55,12 +55,15 @@ export function renderCrawlSummary(report) {
       "",
       "### 수집 불가 피드",
       "",
-      "| 블로그 | HTTP 상태 | 요청 주소 | 사유 |",
+      "| 블로그 | 응답 | 요청 주소 | 사유 |",
       "| --- | --- | --- | --- |",
     );
     for (const blocked of report.blockedFeeds) {
+      const status = blocked.timedOut
+        ? "시간 초과"
+        : `HTTP ${escapeCell(blocked.httpStatus)}`;
       lines.push(
-        `| ${escapeCell(blocked.feed)} | HTTP ${escapeCell(blocked.httpStatus)} | ${escapeCell(blocked.url)} | ${escapeCell(blocked.message)} |`,
+        `| ${escapeCell(blocked.feed)} | ${status} | ${escapeCell(blocked.url)} | ${escapeCell(blocked.message)} |`,
       );
     }
   }
