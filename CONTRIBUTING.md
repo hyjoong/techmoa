@@ -27,7 +27,7 @@ Techmoa 프로젝트에 기여해주셔서 감사합니다! 🎉
 #### 플랫폼별 RSS 피드
 
 - **Medium**: `https://medium.com/feed/@username`
-- **Velog**: `https://api.velog.io/rss/@username`
+- **Velog**: `https://v3.velog.io/rss/@username`
 - **Tistory**: `https://blog.tistory.com/rss`
 - **GitHub Pages**: `https://username.github.io/feed.xml`
 
@@ -92,7 +92,7 @@ curl -I https://blog.example.com/rss.xml
 // 개인 블로그 추가 예시
 {
   name: "개발자명",
-  url: "https://api.velog.io/rss/@username",
+  url: "https://v3.velog.io/rss/@username",
   type: "personal",
   category: "FE" // FE, BE, AI, APP 중 선택
 },
