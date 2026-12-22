@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { RSS_FEEDS } from "../scripts/rss/feeds.js";
+import { RETRY_DELAYS_MS } from "../scripts/rss/retry.js";
 
 const blockedUrl = "https://techblog.woowahan.com/feed/";
 
@@ -19,7 +20,7 @@ function runValidation({
     const failures = ${JSON.stringify(failures)};
     const originalSetTimeout = globalThis.setTimeout;
     globalThis.setTimeout = (callback, delay, ...args) => {
-      if (delay === 3000 && Object.values(failures).includes(429)) {
+      if (${JSON.stringify(RETRY_DELAYS_MS)}.includes(delay)) {
         callback(...args);
         return;
       }
@@ -30,9 +31,11 @@ function runValidation({
     let report;
     axios.get = async (url) => {
       requestedUrls.push(url);
-      if (failures[url]) {
-        const error = new Error('Request failed with status code ' + failures[url]);
-        error.response = { status: failures[url] };
+      // 배열은 요청마다 하나씩 소비하며, 모두 쓰면 정상 응답한다.
+      const status = Array.isArray(failures[url]) ? failures[url].shift() : failures[url];
+      if (status) {
+        const error = new Error('Request failed with status code ' + status);
+        error.response = { status };
         throw error;
       }
       return {
@@ -151,22 +154,35 @@ test("차단이 해제되면 우아한형제들도 다시 정상 피드로 기�
   assert.equal(recovered.warning, null);
 });
 
-test("다른 피드의 429는 두 번 재시도한 뒤에도 계속되면 실행에 실패한다", () => {
-  const otherUrl = RSS_FEEDS.find((feed) => feed.url !== blockedUrl).url;
-  const report = runValidation({
-    failures: { [blockedUrl]: 403, [otherUrl]: 429 },
+for (const status of [429, 503]) {
+  test(`다른 피드의 ${status}는 두 번 재시도한 뒤에도 계속되면 실행에 실패한다`, () => {
+    const otherUrl = RSS_FEEDS.find((feed) => feed.url !== blockedUrl).url;
+    const report = runValidation({
+      failures: { [blockedUrl]: 403, [otherUrl]: status },
+    });
+    assert.equal(report.exitCode, 1);
+    assert.equal(
+      report.requestedUrls.filter((url) => url === otherUrl).length,
+      3,
+    );
+    const failed = report.results.find((result) => result.url === otherUrl);
+    assert.equal(failed.valid, false);
+    assert.equal(failed.status, status);
+    assert.equal(failed.blocked, undefined);
+    assert.equal(
+      report.results.find((result) => result.url === blockedUrl).blocked,
+      true,
+    );
   });
-  assert.equal(report.exitCode, 1);
+}
+
+test("일시 오류가 재시도 중 풀리면 정상 피드로 기록한다", () => {
+  const otherUrl = RSS_FEEDS.find((feed) => feed.url !== blockedUrl).url;
+  const report = runValidation({ failures: { [otherUrl]: [504, 502] } });
+  assert.equal(report.exitCode, 0);
+  assert.ok(report.results.every((result) => result.valid));
   assert.equal(
     report.requestedUrls.filter((url) => url === otherUrl).length,
     3,
-  );
-  const failed = report.results.find((result) => result.url === otherUrl);
-  assert.equal(failed.valid, false);
-  assert.equal(failed.status, 429);
-  assert.equal(failed.blocked, undefined);
-  assert.equal(
-    report.results.find((result) => result.url === blockedUrl).blocked,
-    true,
   );
 });
