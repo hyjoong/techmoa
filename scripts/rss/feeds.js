@@ -186,19 +186,19 @@ export const RSS_FEEDS = [
   },
   {
     name: "손수림",
-    url: "https://api.velog.io/rss/@surim014",
+    url: "https://v3.velog.io/rss/@surim014",
     type: "personal",
     category: "FE",
   },
   {
     name: "스벨트전도사",
-    url: "https://api.velog.io/rss/@k-svelte-master",
+    url: "https://v3.velog.io/rss/@k-svelte-master",
     type: "personal",
     category: "FE",
   },
   {
     name: "우혁",
-    url: "https://api.velog.io/rss/@woogur29",
+    url: "https://v3.velog.io/rss/@woogur29",
     type: "personal",
     category: "FE",
   },
@@ -210,7 +210,7 @@ export const RSS_FEEDS = [
   },
   {
     name: "테오",
-    url: "https://api.velog.io/rss/@teo",
+    url: "https://v3.velog.io/rss/@teo",
     type: "personal",
     category: "FE",
   },
@@ -234,7 +234,7 @@ export const RSS_FEEDS = [
   },
   {
     name: "김찬희",
-    url: "https://v2.velog.io/rss/superlipbalm",
+    url: "https://v3.velog.io/rss/@superlipbalm",
     type: "personal",
     category: "FE",
   },
@@ -280,7 +280,7 @@ export const RSS_FEEDS = [
   // APP
   {
     name: "심야",
-    url: "https://api.velog.io/rss/@ximya_hf",
+    url: "https://v3.velog.io/rss/@ximya_hf",
     type: "personal",
     category: "APP",
   },

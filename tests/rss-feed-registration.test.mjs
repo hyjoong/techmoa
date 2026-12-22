@@ -13,7 +13,7 @@ const additions = [
   ["김용찬", "https://yceffort.kr/feed.xml", "personal", "FE"],
   ["민은영", "https://danbom425.tistory.com/rss", "personal", "FE"],
   ["서대영", "https://www.daleseo.com/rss.xml", "personal", "BE"],
-  ["김찬희", "https://v2.velog.io/rss/superlipbalm", "personal", "FE"],
+  ["김찬희", "https://v3.velog.io/rss/@superlipbalm", "personal", "FE"],
   ["김남윤", "https://cheese10yun.github.io/rss2.xml", "personal", "BE"],
   [
     "변정훈",
