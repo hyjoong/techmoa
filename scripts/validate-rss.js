@@ -14,6 +14,7 @@ import axios from "axios";
 import xml2js from "xml2js";
 import { RSS_FEEDS } from "./rss/feeds.js";
 import { getFeedAccessWarning } from "./rss/access-policy.js";
+import { retryTransient } from "./rss/retry.js";
 
 // 커맨드 라인 인수 파싱
 const args = process.argv.slice(2);
@@ -33,41 +34,29 @@ function extractRssUrls() {
   return urls;
 }
 
-// RSS 피드 유효성 검사 (재시도 로직 포함)
-async function validateRssFeed(url, retryCount = 0) {
-  const maxRetries = 2;
-  const retryDelay = 3000; // 3초 (429 에러 시에만 적용)
-
+// RSS 피드 유효성 검사 (일시 오류는 재시도)
+async function validateRssFeed(url) {
   try {
     if (verbose) {
-      console.log(
-        `🔍 검사 중: ${url}${
-          retryCount > 0 ? ` (재시도 ${retryCount}/${maxRetries})` : ""
-        }`
-      );
+      console.log(`🔍 검사 중: ${url}`);
     }
 
-    const response = await axios.get(url, {
-      timeout: 15000, // 타임아웃 증가
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        // axios 기본값(application/json)이면 JSON으로 응답하는 사이트가 있어 크롤러와 같은 값을 보낸다.
-        Accept:
-          "application/rss+xml,application/atom+xml,application/xml,text/xml",
-      },
-    });
+    const response = await retryTransient(
+      () =>
+        axios.get(url, {
+          timeout: 15000, // 타임아웃 증가
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            // axios 기본값(application/json)이면 JSON으로 응답하는 사이트가 있어 크롤러와 같은 값을 보낸다.
+            Accept:
+              "application/rss+xml,application/atom+xml,application/xml,text/xml",
+          },
+        }),
+      { onRetry: (message) => console.log(`⚠️  ${url}: ${message}`) }
+    );
 
     if (response.status !== 200) {
-      // 429 에러인 경우 재시도
-      if (response.status === 429 && retryCount < maxRetries) {
-        console.log(
-          `⚠️  ${url}: 429 에러 발생, ${retryDelay / 1000}초 후 재시도...`
-        );
-        await new Promise((resolve) => setTimeout(resolve, retryDelay));
-        return validateRssFeed(url, retryCount + 1);
-      }
-
       return {
         url,
         valid: false,
@@ -129,19 +118,6 @@ async function validateRssFeed(url, retryCount = 0) {
       };
     }
   } catch (error) {
-    // 429 에러인 경우 재시도
-    if (
-      error.response &&
-      error.response.status === 429 &&
-      retryCount < maxRetries
-    ) {
-      console.log(
-        `⚠️  ${url}: 429 에러 발생, ${retryDelay / 1000}초 후 재시도...`
-      );
-      await new Promise((resolve) => setTimeout(resolve, retryDelay));
-      return validateRssFeed(url, retryCount + 1);
-    }
-
     const status = error.response?.status;
     const warning = getFeedAccessWarning(
       RSS_FEEDS.find((feed) => feed.url === url),
@@ -176,7 +152,7 @@ async function main() {
     let invalidCount = 0;
     let blockedCount = 0;
 
-    // 서로 다른 도메인이 대부분이라 청크 단위로 동시 검사 (429는 validateRssFeed 내부에서 재시도)
+    // 서로 다른 도메인이 대부분이라 청크 단위로 동시 검사 (일시 오류는 validateRssFeed 내부에서 재시도)
     const CONCURRENCY = urls.length > 1 ? 8 : 1;
     for (let i = 0; i < urls.length; i += CONCURRENCY) {
       const chunk = urls.slice(i, i + CONCURRENCY);

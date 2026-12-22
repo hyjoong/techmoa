@@ -6,6 +6,7 @@ import ts from "typescript";
 import { isDuplicate, normalizeUrl } from "../scripts/rss/dedup.js";
 import { getFeedAccessWarning } from "../scripts/rss/access-policy.js";
 import { RSS_FEEDS } from "../scripts/rss/feeds.js";
+import { retryTransient } from "../scripts/rss/retry.js";
 import {
   getExclusionReason,
   isNonTechClassification,
@@ -199,6 +200,7 @@ function createHarness({
         return url;
       },
     },
+    "../../scripts/rss/retry.js": { retryTransient },
     "../../scripts/rss/access-policy.js": {
       getFeedAccessWarning: (feed, status) =>
         getFeedAccessWarning(feed, status, environment),
@@ -724,6 +726,67 @@ test("RSS 전송 실패도 해당 피드 오류로 격리하고 다음 피드를
   assert.match(result.errors[0].message, /HTTP 403/);
   assert.deepEqual(harness.calls.parsed, [nextFeed.url]);
   assert.equal(result.totalNewArticles, 1);
+});
+
+test("일시 오류는 재시도로 복구하고 실패로 보고하지 않는다", async () => {
+  let failures = 1;
+  const harness = createHarness({
+    transportError: (url) =>
+      url === popularFeed.url && failures-- > 0
+        ? Object.assign(new Error("HTTP 503"), { status: 503, url })
+        : null,
+  });
+  const result = await harness.runRssCrawl({
+    feeds: [popularFeed, nextFeed],
+    supabase: harness.supabase,
+    dryRun: true,
+  });
+  assert.equal(result.status, "success");
+  assert.equal(result.errors.length, 0);
+  assert.deepEqual(
+    harness.calls.http.map((call) => call.url),
+    [popularFeed.url, popularFeed.url, nextFeed.url],
+  );
+  assert.deepEqual(harness.calls.delays, [5000, 1000, 1000]);
+});
+
+test("접근 차단과 XML 오류는 재시도하지 않는다", async () => {
+  const harness = createHarness({
+    transportError: (url) =>
+      url === popularFeed.url
+        ? Object.assign(new Error("HTTP 403"), { status: 403, url })
+        : null,
+    parseError: new Error("Invalid XML"),
+  });
+  const result = await harness.runRssCrawl({
+    feeds: [popularFeed, nextFeed],
+    supabase: harness.supabase,
+    dryRun: true,
+  });
+  assert.equal(result.errors.length, 2);
+  assert.equal(harness.calls.http.length, 2);
+});
+
+test("재시도 횟수는 피드 사이에 공유되며 소진 뒤에도 모든 피드를 처리한다", async () => {
+  const feeds = Array.from({ length: 12 }, (_, index) => ({
+    name: `장애 피드 ${index}`,
+    url: `https://example.com/down-${index}/rss.xml`,
+    type: "company",
+  }));
+  const harness = createHarness({
+    transportError: (url) =>
+      Object.assign(new Error("HTTP 503"), { status: 503, url }),
+  });
+  const result = await harness.runRssCrawl({
+    feeds,
+    supabase: harness.supabase,
+    dryRun: true,
+  });
+  assert.equal(result.feedResults.length, 12);
+  assert.equal(result.errors.length, 12);
+  assert.ok(result.errors.every((error) => error.httpStatus === 503));
+  // 첫 요청 12회 + 재시도 상한 20회
+  assert.equal(harness.calls.http.length, 32);
 });
 
 test("엄격 오류로 후속 피드가 중단되어도 이미 로드한 푸시 모듈을 정리한다", async () => {

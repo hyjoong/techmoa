@@ -51,7 +51,7 @@ function runLocalScenario(scenario) {
       const feed = await new Parser().parseString(xml);
       console.log(JSON.stringify({ success: true, title: feed.title, elapsedMs: Date.now() - started }));
     } catch (error) {
-      console.log(JSON.stringify({ success: false, error: error.message, status: error.status, url: error.url, elapsedMs: Date.now() - started }));
+      console.log(JSON.stringify({ success: false, error: error.message, code: error.code, status: error.status, url: error.url, elapsedMs: Date.now() - started }));
     }
     // 의도적으로 process.exit(), agent.destroy(), server.close()를 호출하지 않는다.
     // 완료한 HTTP 작업만으로 프로세스가 종료되어야 한다.
@@ -135,6 +135,7 @@ for (const scenario of [
     const result = await runLocalScenario(scenario);
     assert.equal(result.success, false);
     assert.match(result.error, /250ms/);
+    assert.equal(result.code, "ETIMEDOUT");
     assert.ok(result.elapsedMs < 1500, `시간 제한 초과: ${result.elapsedMs}ms`);
   });
 }

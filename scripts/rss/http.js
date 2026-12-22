@@ -44,8 +44,9 @@ export async function fetchTextWithTimeout(
     }
   } catch (error) {
     if (timedOut) {
-      throw new Error(
-        `HTTP 요청 또는 본문 읽기가 ${timeoutMs}ms를 초과했습니다.`,
+      throw Object.assign(
+        new Error(`HTTP 요청 또는 본문 읽기가 ${timeoutMs}ms를 초과했습니다.`),
+        { code: "ETIMEDOUT" },
       );
     }
     throw error;
